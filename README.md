@@ -9,6 +9,7 @@ This project evaluates a model-free adaptive predictive controller (MFAPC) for a
 | MFAPC vs MFAC | 24.09% lower mean IAE and 93.20% lower mean overshoot after the 35 s step across six profiles |
 | Offset-free MPC | Lowest mean IAE (0.545582) and 35 s settling time (1.678 s) among the three controllers |
 | Upgraded MPC, phase 2.3 | 23/23 deterministic robustness cases passed, up from 21/23; both previously failing noise cases now pass |
+| Matched 50-case robustness study | All three controllers completed 50/50 identical randomized cases; two-step acceptance: MFAC 0/50, MFAPC 19/50, MPC 2.3 50/50 |
 
 These are **simulation results**, not hardware or randomized robustness guarantees. The six-profile controller comparison and 23-case MPC screen are separate experiments; their averages should not be mixed.
 
@@ -156,7 +157,7 @@ The final comparison uses two independent models. The MFAPC model is simulated w
 
 MFAPC produced lower IAE and ITAE in four of six scenarios, lower directional overshoot in all six scenarios, lower steady-state error in five scenarios, and lower steady-state fluctuation in five scenarios. Its strongest advantage was transient overshoot suppression under nominal, high-output, and rise-then-drop profiles.
 
-The large 0.50-to-0.85 pu change still produced a 10.34% MFAPC overshoot, which identifies a practical operating boundary. MFAC was faster for the smallest reference changes. The current study is simulation-only. Deterministic phase-2 screening now covers plant-parameter uncertainty, sensor noise, load events, actuator limits, measurement delay, and operating-point changes; randomized Monte Carlo trials and hardware-in-the-loop validation remain future work. These limitations should be stated when presenting the project.
+The large 0.50-to-0.85 pu change still produced a 10.34% MFAPC overshoot, which identifies a practical operating boundary. MFAC was faster for the smallest reference changes. The current study is simulation-only. Deterministic phase-2 screening and MPC Monte Carlo trials cover plant-parameter uncertainty, sensor noise, load events, actuator limits, measurement delay, and operating-point changes. Hardware-in-the-loop validation and measured field uncertainty remain future work. These limitations should be stated when presenting the project.
 
 ## Phase 2: robustness platform
 
@@ -321,6 +322,44 @@ See the [50-case paired summary](results/mpc_paired_n50_seed2402_summary.csv),
 For exact trajectory replay, read the case inputs from the MAT checkpoint;
 the human-readable design CSV rounds floating-point values.
 
+### Matched MFAC, MFAPC, and upgraded MPC robustness study
+
+The existing six-profile comparison used the earlier offset-free MPC. This
+new study puts frozen MFAC, tuned MFAPC, and upgraded MPC 2.3 through the
+**same 50 cases (seed `2402`)** with matched operating profiles, actuator
+changes, measurement noise, load events, rate limits, and measurement delay.
+All runs used MATLAB R2023a. The exact case tables in the three MAT
+checkpoints were verified equal before calculating paired results. Nominal
+reruns of MFAC and MFAPC matched their earlier IAE, ITAE, and 35 s overshoot
+records exactly.
+
+| Controller | Completed | Original final-step pass | Both-step pass | Mean IAE | Mean maximum overshoot | Mean control variation |
+|---|---:|---:|---:|---:|---:|---:|
+| MFAC | 50/50 | 26/50 | 0/50 | 1.4033 | 26.43% | 4.8535 |
+| MFAPC | 50/50 | 49/50 | 19/50 | 0.7593 | 9.95% | 2.0442 |
+| MPC 2.3 | 50/50 | 50/50 | 50/50 | 0.5846 | 2.73% | 1.1095 |
+
+The original screening pass checks 35 s overshoot below 5%, final steady
+error below 0.001 pu, final fluctuation below 0.008 pu, and no recorded
+command bound or move violations. **Both-step pass** additionally requires
+20 s overshoot below 5%; this is the appropriate count when reading the
+*maximum* overshoot plot. No simulation failed, and no recorded input or move
+constraint was violated in any of the 150 controller-case runs. MPC 2.3 had
+the lowest mean IAE, ITAE, maximum overshoot, 35 s settling time, and control
+variation. MFAPC had the lowest mean final steady error and fluctuation, so
+the tracking and smoothness results do not imply dominance on every metric.
+
+![IAE, maximum overshoot, steady fluctuation, and control variation across the same 50 cases](figures/three_controller_common_n50_seed2402_boxplots.png)
+
+![Three-controller response to the same representative load event](figures/three_controller_common_n50_seed2402_disturbance_response.png)
+
+See the [three-controller summary](results/three_controller_common_n50_seed2402_summary.csv),
+[paired results](results/three_controller_common_n50_seed2402_paired.csv),
+[mean, median, and 95th-percentile statistics](results/three_controller_common_n50_seed2402_metric_stats.csv),
+and [study protocol](docs/THREE_CONTROLLER_COMMON_STUDY.md) for exact
+definitions, reproduction, and limits. These are descriptive outcomes from
+one fixed synthetic sample, not field reliability estimates.
+
 The separate [three-controller scorecard](results/three_controller_scorecard.csv)
 summarizes the **existing six common reference profiles**, not Monte Carlo
 runs. It gives equal weight to five lower-is-better mean metrics after scaling
@@ -333,8 +372,8 @@ the best of the three controllers to 100 and the worst to 0 for each metric:
 | Offset-free MPC | 97.17 | 0.5456 | 3.075% |
 
 This descriptive score is sensitive to its selected metrics and comparison
-set; it is not a safety or statistical-significance rating. The three
-controllers have not yet been run on a matched 100-case random sample.
+set; it is not a safety or statistical-significance rating. For randomized
+evidence, use the separate matched 50-case comparison above.
 
 ## Resume-ready description
 
@@ -343,3 +382,4 @@ controllers have not yet been run on a matched 100-case random sample.
 - Reconstructed and extended a hydropower generation control model in MATLAB/Simulink, implementing a reproducible workflow for MFAPC parameter tuning and performance evaluation.
 - Automated sensitivity, joint-grid, and local parameter searches using IAE, ITAE, overshoot, settling time, and steady-state metrics to select a final seven-parameter controller configuration.
 - Evaluated MFAPC against MFAC across six upward and downward reference profiles; reduced mean IAE by 24.1% and directional overshoot by 81.3%–93.2%, while documenting the small-step settling-time tradeoff.
+- Compared frozen MFAC, tuned MFAPC, and upgraded MPC on 50 identical randomized robustness cases in MATLAB R2023a, with per-case checkpoints, matched disturbances, and explicit two-step acceptance criteria.

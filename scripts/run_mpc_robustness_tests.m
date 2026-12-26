@@ -1,12 +1,15 @@
 function [results_table, summary_table] = run_mpc_robustness_tests(mode, variant, sample_count, sample_seed)
 %RUN_MPC_ROBUSTNESS_TESTS Execute deterministic phase-2 screening cases.
-%   run_mpc_robustness_tests("smoke") runs two fast validation cases.
+%   run_mpc_robustness_tests("baseline") runs one connection check.
+%   run_mpc_robustness_tests("smoke") runs two validation cases.
 %   run_mpc_robustness_tests("screening") runs the full one-factor matrix.
 %   run_mpc_robustness_tests("smoke", "mpc23") uses the upgraded controller.
 %   run_mpc_robustness_tests("stress", "mpc23") tests recovery from a
 %   1.2 pu request above the 1.0 pu soft output limit.
 %   run_mpc_robustness_tests("montecarlo", "mpc23", 100, 2401) runs a
 %   reproducible joint-uncertainty sample with per-case checkpoints.
+%   Variants "mfapc" and "mfac" use frozen controller copies with the
+%   same plant, sensor perturbations, case design, and metric definitions.
 
 if nargin < 1
     mode = "screening";
@@ -24,12 +27,12 @@ end
 mode = lower(string(mode));
 variant = lower(string(variant));
 
-if ~ismember(mode, ["smoke", "noise", "focused", ...
+if ~ismember(mode, ["baseline", "smoke", "noise", "focused", ...
         "screening", "stress", "montecarlo"])
     error('Unknown robustness test mode.');
 end
-if ~ismember(variant, ["phase2", "mpc23"])
-    error('Variant must be "phase2" or "mpc23".');
+if ~ismember(variant, ["phase2", "mpc23", "mfapc", "mfac"])
+    error('Variant must be "phase2", "mpc23", "mfapc", or "mfac".');
 end
 if mode == "stress" && variant ~= "mpc23"
     error('Stress mode is intended for the upgraded MPC.');
@@ -54,6 +57,20 @@ if variant == "mpc23"
         build_mpc_23_model();
     end
     output_prefix = 'mpc_23';
+elseif variant == "mfapc"
+    model_file = fullfile(project_root, 'models', ...
+        'HT_ctrl_MFAPC_final_robustness.slx');
+    if ~isfile(model_file)
+        build_common_robustness_model('mfapc');
+    end
+    output_prefix = 'mfapc_common';
+elseif variant == "mfac"
+    model_file = fullfile(project_root, 'models', ...
+        'HT_ctrl_MFAC_robustness.slx');
+    if ~isfile(model_file)
+        build_common_robustness_model('mfac');
+    end
+    output_prefix = 'mfac_common';
 else
     model_file = fullfile(project_root, 'models', ...
         'HT_ctrl_MPC_robustness.slx');
@@ -66,7 +83,9 @@ end
 all_cases = robustness_case_matrix();
 writetable(all_cases, fullfile(results_dir, 'mpc_robustness_test_matrix.csv'));
 
-if mode == "smoke"
+if mode == "baseline"
+    cases = all_cases(all_cases.CaseID == "baseline", :);
+elseif mode == "smoke"
     selected_ids = ["baseline", "noise_003"];
     cases = all_cases(ismember(all_cases.CaseID, selected_ids), :);
 elseif mode == "noise"
@@ -197,8 +216,17 @@ for case_number = 1:number_of_cases
         out = sim(model, 'ReturnWorkspaceOutputs', 'on');
         SimulationWallTime(case_number) = toc(timer);
         t = double(out.tout(:));
-        y = double(out.y_mpc(:));
-        u = double(out.u_mpc(:));
+        if ismember(variant, ["mfapc", "mfac"])
+            y = double(out.y_common(:));
+            u = double(out.u_common(:));
+        else
+            y = double(out.y_mpc(:));
+            u = double(out.u_mpc(:));
+        end
+        if numel(y) ~= numel(t) || numel(u) < 2
+            error('Invalid logger sample counts: time=%d, output=%d, control=%d.', ...
+                numel(t), numel(y), numel(u));
+        end
         reference = build_reference(t, step_values);
         metrics = calculate_metrics(t, y, u, reference, step_values);
 
