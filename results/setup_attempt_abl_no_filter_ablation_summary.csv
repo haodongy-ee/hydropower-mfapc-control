@@ -1,0 +1,9 @@
+Category,Cases,SuccessfulCases,PassedCases,SuccessRate,PassRate,P95IAE,P95Overshoot35,P95SteadyError
+baseline,1,0,0,0,0,NaN,NaN,NaN
+plant_gain,1,0,0,0,0,NaN,NaN,NaN
+measurement_noise,1,0,0,0,0,NaN,NaN,NaN
+load_disturbance,1,0,0,0,0,NaN,NaN,NaN
+actuator_limit,1,0,0,0,0,NaN,NaN,NaN
+measurement_delay,1,0,0,0,0,NaN,NaN,NaN
+operating_point,1,0,0,0,0,NaN,NaN,NaN
+soft_limit_recovery,1,0,0,0,0,NaN,NaN,NaN

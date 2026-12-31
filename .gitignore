@@ -6,6 +6,7 @@ slprj/
 *.m~
 *.slx.r20*
 results/*_trace.mat
+results/ablation_worker*.log
 
 # Local development and archived files
 01_original/

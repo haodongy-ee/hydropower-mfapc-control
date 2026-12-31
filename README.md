@@ -375,6 +375,36 @@ This descriptive score is sensitive to its selected metrics and comparison
 set; it is not a safety or statistical-significance rating. For randomized
 evidence, use the separate matched 50-case comparison above.
 
+## MPC component ablation for manuscript preparation
+
+Five frozen variants completed **40/40 R2023a simulations** on eight identical
+preselected cases each. The all-on variant exactly reproduced 49 screening
+metric values from seven published ordinary cases. The eighth case requests
+1.2 pu before returning to 0.6 pu and is analyzed separately.
+
+| Variant | Ordinary both-step pass | Mean ordinary IAE | Mean ordinary steady error (pu) | Stress recovery IAE |
+|---|---:|---:|---:|---:|
+| Full MPC 2.3 | 7/7 | 0.6590 | 0.000301 | 1.0107 |
+| Without observer/target correction | 0/7 | 0.6965 | 0.004448 | 1.0274 |
+| Without measurement filtering | 6/7 | 0.6536 | 0.000268 | 0.9480 |
+| Without output soft penalty | 6/7 | 0.6520 | 0.000317 | 1.2444 |
+| Without saturation antiwindup branch | 7/7 | 0.6590 | 0.000301 | 1.0107 |
+
+![Frozen-parameter MPC ablation with ordinary-case means and a separate stress recovery response](figures/mpc_ablation.png)
+
+Correction substantially improves steady accuracy; filtering suppresses
+noise-driven movement. Soft penalties shorten stress-case bound-exceedance
+duration but increase peak exceedance and command movement in that case.
+**No incremental antiwindup benefit was observed:** removing its added
+saturation branch reproduced the full controller metrics exactly. No corrected
+run failed or recorded a hard command/move violation. These are eight selected
+deterministic cases, not a randomized reliability estimate.
+
+Run `run_mpc_ablation` followed by `analyze_mpc_ablation` after adding `scripts`
+to the R2023a path. See the [ablation protocol and full tradeoffs](docs/MPC_ABLATION.md),
+[paired CSV](results/mpc_ablation_paired.csv), [summary CSV](results/mpc_ablation_summary.csv),
+and [English submission work plan](docs/ENGLISH_PUBLICATION_PLAN.md).
+
 ## Resume-ready description
 
 **Model-Free Adaptive Predictive Control for Hydropower Generation — MATLAB/Simulink**

@@ -1,4 +1,4 @@
-function [results_table, summary_table] = run_mpc_robustness_tests(mode, variant, sample_count, sample_seed)
+function [results_table, summary_table] = run_mpc_robustness_tests(mode, variant, sample_count, sample_seed, fresh_run)
 %RUN_MPC_ROBUSTNESS_TESTS Execute deterministic phase-2 screening cases.
 %   run_mpc_robustness_tests("baseline") runs one connection check.
 %   run_mpc_robustness_tests("smoke") runs two validation cases.
@@ -10,6 +10,7 @@ function [results_table, summary_table] = run_mpc_robustness_tests(mode, variant
 %   reproducible joint-uncertainty sample with per-case checkpoints.
 %   Variants "mfapc" and "mfac" use frozen controller copies with the
 %   same plant, sensor perturbations, case design, and metric definitions.
+%   "ablation" uses eight fixed cases; fresh_run=true regenerates trajectories.
 
 if nargin < 1
     mode = "screening";
@@ -23,15 +24,18 @@ end
 if nargin < 4
     sample_seed = 2401;
 end
+if nargin < 5, fresh_run = false; end
 
 mode = lower(string(mode));
 variant = lower(string(variant));
 
-if ~ismember(mode, ["baseline", "smoke", "noise", "focused", ...
+if ~ismember(mode, ["ablation", "baseline", "smoke", "noise", "focused", ...
         "screening", "stress", "montecarlo"])
     error('Unknown robustness test mode.');
 end
-if ~ismember(variant, ["phase2", "mpc23", "mfapc", "mfac"])
+ablation_variants = ["abl_full", "abl_no_offset", "abl_no_filter", ...
+    "abl_no_soft", "abl_no_aw"];
+if ~ismember(variant, ["phase2", "mpc23", "mfapc", "mfac", ablation_variants])
     error('Variant must be "phase2", "mpc23", "mfapc", or "mfac".');
 end
 if mode == "stress" && variant ~= "mpc23"
@@ -43,7 +47,7 @@ if mode == "montecarlo" && (~isscalar(sample_count) || ...
         sample_seed ~= floor(sample_seed))
     error('Monte Carlo sample count and seed must be nonnegative integers; count must be positive.');
 end
-if mode == "montecarlo" && ~strcmp(version('-release'), '2023a')
+if ~strcmp(version('-release'), '2023a')
     error('Monte Carlo runs require MATLAB R2023a for this project.');
 end
 
@@ -51,7 +55,18 @@ script_path = mfilename('fullpath');
 scripts_dir = fileparts(script_path);
 project_root = fileparts(scripts_dir);
 results_dir = fullfile(project_root, 'results');
-if variant == "mpc23"
+if ismember(variant, ablation_variants)
+    % Separate generated artifacts for concurrent Simulink compiler jobs.
+    job_dir = fullfile(tempdir, 'hydropower_ablation_r2023a', char(variant));
+    Simulink.fileGenControl('set','CacheFolder',fullfile(job_dir,'cache'), ...
+        'CodeGenFolder',fullfile(job_dir,'codegen'),'createDir',true);
+end
+if ismember(variant, ablation_variants)
+    model_file = fullfile(project_root, 'models', ...
+        ['HT_ctrl_MPC_' char(variant) '.slx']);
+    if ~isfile(model_file), build_mpc_ablation_model(variant); end
+    output_prefix = char(variant);
+elseif variant == "mpc23"
     model_file = fullfile(project_root, 'models', 'HT_ctrl_MPC_23.slx');
     if ~isfile(model_file)
         build_mpc_23_model();
@@ -83,7 +98,17 @@ end
 all_cases = robustness_case_matrix();
 writetable(all_cases, fullfile(results_dir, 'mpc_robustness_test_matrix.csv'));
 
-if mode == "baseline"
+if mode == "ablation"
+    selected_ids = ["baseline", "gain_p20", "noise_005", ...
+        "load_reject_30", "rate_050", "delay_050", "high_output"];
+    cases = all_cases(ismember(all_cases.CaseID, selected_ids), :);
+    stress = all_cases(1,:);
+    stress.CaseID = "stress_recovery";
+    stress.Category = "soft_limit_recovery";
+    stress.Description = "1.2 pu request then return to 0.6 pu";
+    stress.Profile = "stress";
+    cases = [cases; stress];
+elseif mode == "baseline"
     cases = all_cases(all_cases.CaseID == "baseline", :);
 elseif mode == "smoke"
     selected_ids = ["baseline", "noise_003"];
@@ -161,7 +186,7 @@ MoveConstraintViolations = NaN(number_of_cases, 1);
 SimulationWallTime = NaN(number_of_cases, 1);
 Pass = false(number_of_cases, 1);
 
-if mode == "montecarlo" && isfile(mat_file)
+if ismember(mode,["montecarlo","ablation"]) && isfile(mat_file) && ~fresh_run
     saved = load(mat_file, 'results_table', 'cases');
     if ~isfield(saved, 'cases') || ~same_case_design(saved.cases, cases) || ...
             ~isfield(saved, 'results_table')
@@ -186,7 +211,7 @@ if mode == "montecarlo" && isfile(mat_file)
 end
 
 for case_number = 1:number_of_cases
-    if mode == "montecarlo" && ...
+    if ismember(mode,["montecarlo","ablation"]) && ...
             ismember(Status(case_number), ["success", "failed"])
         continue;
     end
@@ -246,13 +271,19 @@ for case_number = 1:number_of_cases
         Pass(case_number) = metrics.Pass;
         Status(case_number) = "success";
         ErrorMessage(case_number) = "";
-        if mode == "montecarlo" && ~isfile(trace_file)
+        if (mode == "montecarlo" && ~isfile(trace_file)) || mode == "ablation"
             trace = struct('CaseID', current.CaseID, 't', t, ...
                 'y', y, 'u', u, 'reference', reference, ...
                 'LoadSwitchTime', current.LoadSwitchTime, ...
                 'LoadInitialState', current.LoadInitialState, ...
                 'LoadPowerMW', current.LoadPowerMW);
-            save(trace_file, 'trace');
+            if mode == "ablation"
+                case_trace_file = fullfile(results_dir, ...
+                    sprintf('%s_%s_trace.mat', output_name, current.CaseID));
+                save(case_trace_file, 'trace');
+            else
+                save(trace_file, 'trace');
+            end
         end
     catch simulation_error
         SimulationWallTime(case_number) = toc(timer);
@@ -261,7 +292,7 @@ for case_number = 1:number_of_cases
         warning('Case %s failed: %s', ...
             current.CaseID, simulation_error.message);
     end
-    if mode == "montecarlo"
+    if ismember(mode,["montecarlo","ablation"])
         results_table = [cases, table( ...
             Status, ErrorMessage, IAE, ITAE, DirectionalOvershoot20, ...
             DirectionalOvershoot35, SettlingTime35, SteadyError, ...
