@@ -405,6 +405,23 @@ to the R2023a path. See the [ablation protocol and full tradeoffs](docs/MPC_ABLA
 [paired CSV](results/mpc_ablation_paired.csv), [summary CSV](results/mpc_ablation_summary.csv),
 and [English submission work plan](docs/ENGLISH_PUBLICATION_PLAN.md).
 
+## Targeted antiwindup follow-up
+
+Twelve instrumented R2023a simulations (six paired cases) found a conditional
+benefit when the command upper limit was tightened to 0.89: the added branch
+kept integral trim at zero, whereas disabling it allowed a 0.004905 pu peak.
+Recovery IAE improved from 0.599197 to 0.586198, while total IAE and final error
+were slightly worse. The other five cases had identical performance in both
+arms. Measured pushing predicates and integrator trajectories explain both
+the active case and earlier null results. See the
+[targeted protocol and tradeoffs](docs/MPC_ANTIWINDUP_TARGET.md),
+[diagnostic CSV](results/mpc_aw_target_summary.csv), and
+[output/integrator figure](figures/mpc_aw_target.png).
+
+The next [independent IID validation protocol](docs/INDEPENDENT_VALIDATION.md)
+freezes 50 new cases (seed 3501), the three controllers, endpoints, and
+statistical analysis before collecting validation results.
+
 ## Resume-ready description
 
 **Model-Free Adaptive Predictive Control for Hydropower Generation — MATLAB/Simulink**

@@ -28,20 +28,21 @@ if nargin < 5, fresh_run = false; end
 
 mode = lower(string(mode));
 variant = lower(string(variant));
+random_mode=ismember(mode,["montecarlo","independent"]);
 
-if ~ismember(mode, ["ablation", "baseline", "smoke", "noise", "focused", ...
-        "screening", "stress", "montecarlo"])
+if ~ismember(mode, ["awtarget", "ablation", "baseline", "smoke", "noise", "focused", ...
+        "screening", "stress", "montecarlo", "independent"])
     error('Unknown robustness test mode.');
 end
 ablation_variants = ["abl_full", "abl_no_offset", "abl_no_filter", ...
-    "abl_no_soft", "abl_no_aw"];
+    "abl_no_soft", "abl_no_aw", "awdiag_on", "awdiag_off"];
 if ~ismember(variant, ["phase2", "mpc23", "mfapc", "mfac", ablation_variants])
     error('Variant must be "phase2", "mpc23", "mfapc", or "mfac".');
 end
 if mode == "stress" && variant ~= "mpc23"
     error('Stress mode is intended for the upgraded MPC.');
 end
-if mode == "montecarlo" && (~isscalar(sample_count) || ...
+if random_mode && (~isscalar(sample_count) || ...
         sample_count < 1 || sample_count ~= floor(sample_count) || ...
         ~isscalar(sample_seed) || sample_seed < 0 || ...
         sample_seed ~= floor(sample_seed))
@@ -55,13 +56,16 @@ script_path = mfilename('fullpath');
 scripts_dir = fileparts(script_path);
 project_root = fileparts(scripts_dir);
 results_dir = fullfile(project_root, 'results');
-if ismember(variant, ablation_variants)
-    % Separate generated artifacts for concurrent Simulink compiler jobs.
-    job_dir = fullfile(tempdir, 'hydropower_ablation_r2023a', char(variant));
-    Simulink.fileGenControl('set','CacheFolder',fullfile(job_dir,'cache'), ...
-        'CodeGenFolder',fullfile(job_dir,'codegen'),'createDir',true);
-end
-if ismember(variant, ablation_variants)
+% Separate generated artifacts for every concurrent controller job.
+job_dir = fullfile(tempdir, 'hydropower_ablation_r2023a', char(variant));
+Simulink.fileGenControl('set','CacheFolder',fullfile(job_dir,'cache'), ...
+    'CodeGenFolder',fullfile(job_dir,'codegen'),'createDir',true);
+if startsWith(variant,"awdiag_")
+    model_file=fullfile(project_root,'models', ...
+        sprintf('HT_ctrl_MPC_awdiag_%d.slx',variant=="awdiag_on"));
+    if ~isfile(model_file), build_mpc_aw_diagnostic_model(variant=="awdiag_on"); end
+    output_prefix=char(variant);
+elseif ismember(variant, ablation_variants)
     model_file = fullfile(project_root, 'models', ...
         ['HT_ctrl_MPC_' char(variant) '.slx']);
     if ~isfile(model_file), build_mpc_ablation_model(variant); end
@@ -98,7 +102,16 @@ end
 all_cases = robustness_case_matrix();
 writetable(all_cases, fullfile(results_dir, 'mpc_robustness_test_matrix.csv'));
 
-if mode == "ablation"
+if mode == "awtarget"
+    cases=repmat(all_cases(1,:),6,1);
+    cases.CaseID=["baseline";"near_upper";"near_lower";"input_ceiling";"stress_recovery";"upper_noise"];
+    cases.Profile=["nominal";"aw_upper";"aw_lower";"aw_ceiling";"stress";"aw_upper"];
+    cases.Category(:)="antiwindup_target";
+    cases.Description=cases.CaseID;
+    cases.CommandUpper=1.15*ones(6,1);
+    cases.CommandUpper(4)=0.89;
+    cases.NoiseStd(6)=0.001; cases.NoiseSeed(6)=8201;
+elseif mode == "ablation"
     selected_ids = ["baseline", "gain_p20", "noise_005", ...
         "load_reject_30", "rate_050", "delay_050", "high_output"];
     cases = all_cases(ismember(all_cases.CaseID, selected_ids), :);
@@ -126,17 +139,21 @@ elseif mode == "stress"
     cases.Category = "soft_limit_recovery";
     cases.Description = "1.2 pu request then return to 0.6 pu";
     cases.Profile = "stress";
-elseif mode == "montecarlo"
-    cases = monte_carlo_case_matrix(sample_count, sample_seed);
+elseif random_mode
+    if mode=="independent"
+        cases=independent_validation_design(sample_count,sample_seed);
+    else
+        cases = monte_carlo_case_matrix(sample_count, sample_seed);
+    end
 else
     cases = all_cases;
 end
 
-if mode == "montecarlo"
-    output_name = sprintf('%s_montecarlo_n%d_seed%d', ...
-        output_prefix, sample_count, sample_seed);
+if random_mode
+    output_name = sprintf('%s_%s_n%d_seed%d', ...
+        output_prefix, mode, sample_count, sample_seed);
     design_file = fullfile(results_dir, ...
-        sprintf('mpc_montecarlo_design_n%d_seed%d.csv', sample_count, sample_seed));
+        sprintf('mpc_%s_design_n%d_seed%d.csv', mode, sample_count, sample_seed));
     if isfile(design_file)
         previous_design = readtable(design_file, 'TextType', 'string');
         if ~same_case_design(previous_design, cases)
@@ -186,7 +203,7 @@ MoveConstraintViolations = NaN(number_of_cases, 1);
 SimulationWallTime = NaN(number_of_cases, 1);
 Pass = false(number_of_cases, 1);
 
-if ismember(mode,["montecarlo","ablation"]) && isfile(mat_file) && ~fresh_run
+if (random_mode || ismember(mode,["ablation","awtarget"])) && isfile(mat_file) && ~fresh_run
     saved = load(mat_file, 'results_table', 'cases');
     if ~isfield(saved, 'cases') || ~same_case_design(saved.cases, cases) || ...
             ~isfield(saved, 'results_table')
@@ -211,11 +228,17 @@ if ismember(mode,["montecarlo","ablation"]) && isfile(mat_file) && ~fresh_run
 end
 
 for case_number = 1:number_of_cases
-    if ismember(mode,["montecarlo","ablation"]) && ...
+    if (random_mode || ismember(mode,["ablation","awtarget"])) && ...
             ismember(Status(case_number), ["success", "failed"])
         continue;
     end
     current = cases(case_number, :);
+    if mode=="awtarget"
+        frozen=load(fullfile(results_dir,'mpc_23_parameters.mat'),'mpc23_params');
+        p=[frozen.mpc23_params(:).' double(variant=="awdiag_on")];
+        p(10)=current.CommandUpper;
+        set_param([model '/Lambda'],'Value',mat2str(p,17));
+    end
     step_values = profile_values(current.Profile);
     set_step_values(step_blocks, step_values);
     set_param([model '/Three-Phase Breaker1'], ...
@@ -271,13 +294,17 @@ for case_number = 1:number_of_cases
         Pass(case_number) = metrics.Pass;
         Status(case_number) = "success";
         ErrorMessage(case_number) = "";
-        if (mode == "montecarlo" && ~isfile(trace_file)) || mode == "ablation"
+        if (random_mode && ~isfile(trace_file)) || ismember(mode,["ablation","awtarget"])
             trace = struct('CaseID', current.CaseID, 't', t, ...
                 'y', y, 'u', u, 'reference', reference, ...
                 'LoadSwitchTime', current.LoadSwitchTime, ...
                 'LoadInitialState', current.LoadInitialState, ...
                 'LoadPowerMW', current.LoadPowerMW);
-            if mode == "ablation"
+            if mode=="awtarget"
+                trace.d=out.aw_diagnostics;
+                trace.parameters=p;
+            end
+            if ismember(mode,["ablation","awtarget"])
                 case_trace_file = fullfile(results_dir, ...
                     sprintf('%s_%s_trace.mat', output_name, current.CaseID));
                 save(case_trace_file, 'trace');
@@ -292,7 +319,7 @@ for case_number = 1:number_of_cases
         warning('Case %s failed: %s', ...
             current.CaseID, simulation_error.message);
     end
-    if ismember(mode,["montecarlo","ablation"])
+    if random_mode || ismember(mode,["ablation","awtarget"])
         results_table = [cases, table( ...
             Status, ErrorMessage, IAE, ITAE, DirectionalOvershoot20, ...
             DirectionalOvershoot35, SettlingTime35, SteadyError, ...
@@ -310,14 +337,14 @@ results_table = [cases, table( ...
     SteadyFluctuation, ControlTotalVariation, MaximumAbsoluteControl, ...
     InputConstraintViolations, MoveConstraintViolations, ...
     SimulationWallTime, Pass)];
-if mode == "montecarlo"
+if random_mode
     summary_table = summarize_monte_carlo(results_table);
 else
     summary_table = summarize_results(results_table);
 end
 writetable(results_table, csv_file);
 writetable(summary_table, summary_file);
-if mode == "montecarlo"
+if random_mode
     save(mat_file, 'results_table', 'summary_table', 'cases', ...
         'sample_seed', 'sample_count');
 else
@@ -448,6 +475,12 @@ end
 
 function values = profile_values(profile)
 switch string(profile)
+    case "aw_upper"
+        values = [0.50, 0.51, -0.41];
+    case "aw_lower"
+        values = [0.50, -0.16, 0.26];
+    case "aw_ceiling"
+        values = [0.50, 0.41, -0.31];
     case "nominal"
         values = [0.50, 0.25, 0.15];
     case "low"

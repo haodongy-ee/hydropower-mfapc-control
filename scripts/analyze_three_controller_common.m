@@ -1,8 +1,10 @@
-function [paired, summary, metric_stats] = analyze_three_controller_common(n, seed)
+function [paired, summary, metric_stats] = analyze_three_controller_common(n, seed, study)
 %ANALYZE_THREE_CONTROLLER_COMMON Compare frozen MFAC, MFAPC, and MPC 2.3.
 % All three use the exact same R2023a Monte Carlo design and metric code.
 if nargin < 1, n = 50; end
 if nargin < 2, seed = 2402; end
+if nargin < 3, study='montecarlo'; end
+assert(ismember(string(study),["montecarlo","independent"]));
 if ~strcmp(version('-release'), '2023a')
     error('This analysis requires MATLAB R2023a.');
 end
@@ -14,7 +16,7 @@ prefixes = {'mfac_common', 'mfapc_common', 'mpc_23'};
 records = cell(3, 1);
 for k = 1:3
     file = fullfile(results_dir, sprintf( ...
-        '%s_montecarlo_n%d_seed%d_results.mat', prefixes{k}, n, seed));
+        '%s_%s_n%d_seed%d_results.mat', prefixes{k}, study, n, seed));
     saved = load(file, 'results_table', 'cases');
     if ~isfield(saved, 'results_table') || ~isfield(saved, 'cases') ...
             || height(saved.results_table) ~= n || ...
@@ -133,7 +135,11 @@ summary = table(Controller, Attempted, Successful, Failed, Passed, ...
 metric_stats = table(MetricController, Metric, N, Mean, Median, P95, ...
     'VariableNames', {'Controller','Metric','N','Mean','Median','P95'});
 
-stem = sprintf('three_controller_common_n%d_seed%d', n, seed);
+if string(study)=="independent"
+    stem=sprintf('three_controller_independent_n%d_seed%d',n,seed);
+else
+    stem = sprintf('three_controller_common_n%d_seed%d', n, seed);
+end
 writetable(paired, fullfile(results_dir, [stem '_paired.csv']));
 writetable(summary, fullfile(results_dir, [stem '_summary.csv']));
 writetable(metric_stats, fullfile(results_dir, [stem '_metric_stats.csv']));
@@ -141,7 +147,7 @@ save(fullfile(results_dir, [stem '.mat']), ...
     'paired', 'summary', 'metric_stats', 'design', 'n', 'seed');
 plot_boxplots(paired, figures_dir, stem, n, seed);
 plot_disturbance_response(results_dir, figures_dir, prefixes, ...
-    n, seed, stem);
+    n, seed, stem, study);
 disp(summary);
 end
 
@@ -194,11 +200,11 @@ close(f);
 end
 
 function plot_disturbance_response(results_dir, figures_dir, ...
-        prefixes, n, seed, stem)
+        prefixes, n, seed, stem, study)
 traces = cell(3, 1);
 for k = 1:3
     file = fullfile(results_dir, sprintf( ...
-        '%s_montecarlo_n%d_seed%d_trace.mat', prefixes{k}, n, seed));
+        '%s_%s_n%d_seed%d_trace.mat', prefixes{k}, study, n, seed));
     if ~isfile(file)
         return;
     end

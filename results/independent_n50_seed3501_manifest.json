@@ -1,0 +1,34 @@
+{
+  "Study": "Independent IID validation",
+  "SampleCount": 50,
+  "Seed": 3501,
+  "MATLABRelease": "2023a",
+  "PrimaryEndpoint": "Paired mean IAE: MPC 2.3 minus MFAPC",
+  "RetuningAllowed": false,
+  "Files": [
+    {
+      "Path": "models/HT_ctrl_MFAC_robustness.slx",
+      "SHA256": "B9F99612BE6EA7FAC12B27D6C3426D3B8994C150A34FE026BCE1872B9C501B93"
+    },
+    {
+      "Path": "models/HT_ctrl_MFAPC_final_robustness.slx",
+      "SHA256": "B2787BDFA53E25C0EDCC15B40E259832CAB2AC78B130BC8194DB715864BF48F0"
+    },
+    {
+      "Path": "models/HT_ctrl_MPC_23.slx",
+      "SHA256": "8DC487477256CFFAF91A0A1FEC4A2AB763568B024ACA8A34C5658ABE00571391"
+    },
+    {
+      "Path": "scripts/mpc_23_controller_block.m",
+      "SHA256": "8EDBB314511FC1B01FB6E9D090AA8AF1E2DC4082B03BC2AF919B4C5ED8236CC7"
+    },
+    {
+      "Path": "scripts/independent_validation_design.m",
+      "SHA256": "8D63E7C2A94411C2D50A18E2AD569FC8CAFDB40CD3AF03A17B21AC94126CC4BC"
+    },
+    {
+      "Path": "scripts/run_mpc_robustness_tests.m",
+      "SHA256": "40241E263DBB5B1920661829AEAF88812BCA6285148E9CF4B6E6DC18E7F31B19"
+    }
+  ]
+}
