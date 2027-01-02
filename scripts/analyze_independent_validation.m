@@ -40,6 +40,27 @@ writetable(effects,fullfile(root,'results','independent_n50_seed3501_effects.csv
 writetable(acceptance,fullfile(root,'results','independent_n50_seed3501_acceptance.csv'));
 save(fullfile(root,'results','independent_n50_seed3501_statistics.mat'), ...
     'effects','acceptance');
+f=figure('Visible','off','Color','white','Position',[60 60 1100 450]);
+layout=tiledlayout(f,1,2,'Padding','compact');
+nexttile; hold on; grid on;
+errorbar(1:3,acceptance.BothStepPassRate, ...
+    acceptance.BothStepPassRate-acceptance.Wilson95Lower, ...
+    acceptance.Wilson95Upper-acceptance.BothStepPassRate,'o','LineWidth',1.5);
+xticks(1:3); xticklabels({'MFAC','MFAPC','MPC 2.3'});
+xlim([.5 3.5]); ylim([0 1.05]); ylabel('Both-step acceptance rate');
+title('Wilson 95% intervals, 50 attempted cases');
+nexttile; hold on; grid on;
+e=effects(effects.Metric=="IAE",:);
+errorbar(1:2,e.MeanDifference,e.MeanDifference-e.Bootstrap95Lower, ...
+    e.Bootstrap95Upper-e.MeanDifference,'o','LineWidth',1.5);
+yline(0,'k:'); xlim([.5 2.5]);
+xticks(1:2); xticklabels({'MPC minus MFAPC','MPC minus MFAC'});
+ylabel('Paired mean IAE difference (pu s)');
+title('Bootstrap 95% intervals; negative favors MPC');
+title(layout,'Independent IID validation: n=50, seed 3501');
+exportgraphics(f,fullfile(root,'figures','independent_n50_seed3501_intervals.png'),'Resolution',170);
+exportgraphics(f,fullfile(root,'figures','independent_n50_seed3501_intervals.pdf'),'ContentType','vector');
+close(f);
 disp(effects); disp(acceptance);
 end
 

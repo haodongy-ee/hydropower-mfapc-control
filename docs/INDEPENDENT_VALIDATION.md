@@ -35,3 +35,10 @@ analyze_independent_validation
 
 Each run checkpoints after every case and can resume. Inspect errors before
 any retry; original failures must be retained in the reported attempted run.
+
+The local `finish_independent_validation.ps1` supervisor waits for all 150
+attempts, runs the R2023a analysis, produces the results report and interval
+figures, and commits/pushes only the named validation outputs. It records
+progress and any error in `results/independent_n50_seed3501_job_status.json`.
+It stops on analysis failure, missing outputs, unrelated staged changes,
+or upload failure. The temporary status/log/trace files are not published.
