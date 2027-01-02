@@ -430,3 +430,5 @@ statistical analysis before collecting validation results.
 - Automated sensitivity, joint-grid, and local parameter searches using IAE, ITAE, overshoot, settling time, and steady-state metrics to select a final seven-parameter controller configuration.
 - Evaluated MFAPC against MFAC across six upward and downward reference profiles; reduced mean IAE by 24.1% and directional overshoot by 81.3%–93.2%, while documenting the small-step settling-time tradeoff.
 - Compared frozen MFAC, tuned MFAPC, and upgraded MPC on 50 identical randomized robustness cases in MATLAB R2023a, with per-case checkpoints, matched disturbances, and explicit two-step acceptance criteria.
+
+Independent IID validation is complete: see the [50-case results and confidence intervals](docs/INDEPENDENT_VALIDATION_RESULTS.md).
